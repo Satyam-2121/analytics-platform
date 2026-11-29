@@ -32,11 +32,12 @@ func NewEventHandler(repo eventWriter) *EventHandler {
 func (h *EventHandler) CreateEvent(w http.ResponseWriter, r *http.Request) {
 
 	if r.Method != http.MethodPost {
+		w.Header().Set("Allow", http.MethodPost)
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
 
-	var event models.Event
+	var event *models.Event
 
 	r.Body = http.MaxBytesReader(w, r.Body, maxEventBodyBytes)
 	decoder := json.NewDecoder(r.Body)
@@ -60,6 +61,11 @@ func (h *EventHandler) CreateEvent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if event == nil {
+		http.Error(w, "request body must contain an event object", http.StatusBadRequest)
+		return
+	}
+
 	projectID, ok := middleware.ProjectID(r.Context())
 	if !ok || event.ProjectID != projectID {
 		http.Error(w, "project does not match api key", http.StatusForbidden)
@@ -70,7 +76,7 @@ func (h *EventHandler) CreateEvent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	err = h.EventRepo.CreateEvent(r.Context(), event)
+	err = h.EventRepo.CreateEvent(r.Context(), *event)
 	if err != nil {
 		log.Printf("event storage failed: %v", err)
 		http.Error(w, "internal server error", http.StatusInternalServerError)

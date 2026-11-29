@@ -15,6 +15,16 @@ type stubEventWriter struct {
 	events []models.Event
 }
 
+func TestCreateEventAdvertisesSupportedMethod(t *testing.T) {
+	repo := &stubEventWriter{}
+	req := httptest.NewRequest(http.MethodGet, "/events", nil)
+	res := httptest.NewRecorder()
+	NewEventHandler(repo).CreateEvent(res, req)
+	if res.Code != http.StatusMethodNotAllowed || res.Header().Get("Allow") != http.MethodPost {
+		t.Fatalf("got status %d and Allow %q", res.Code, res.Header().Get("Allow"))
+	}
+}
+
 func TestCreateEventRejectsOversizedBodies(t *testing.T) {
 	for _, body := range []string{
 		`{"event":"` + strings.Repeat("a", maxEventBodyBytes) + `","project_id":1}`,
@@ -60,6 +70,7 @@ func TestCreateEventRequiresSingleJSONValue(t *testing.T) {
 		wantStatus int
 	}{
 		{"single event", event, http.StatusCreated},
+		{"null event", "null", http.StatusBadRequest},
 		{"trailing whitespace", event + " \n\t", http.StatusCreated},
 		{"second event", event + "\n" + event, http.StatusBadRequest},
 		{"trailing null", event + " null", http.StatusBadRequest},
