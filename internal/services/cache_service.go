@@ -7,6 +7,8 @@ import (
 	"github.com/redis/go-redis/v9"
 )
 
+const cacheTimeout = 300 * time.Millisecond
+
 type CacheService struct {
 	Redis *redis.Client
 }
@@ -22,7 +24,8 @@ func (c *CacheService) Set(
 	key string,
 	value string,
 ) error {
-
+	ctx, cancel := context.WithTimeout(ctx, cacheTimeout)
+	defer cancel()
 	return c.Redis.Set(
 		ctx,
 		key,
@@ -35,7 +38,8 @@ func (c *CacheService) Get(
 	ctx context.Context,
 	key string,
 ) (string, error) {
-
+	ctx, cancel := context.WithTimeout(ctx, cacheTimeout)
+	defer cancel()
 	return c.Redis.Get(
 		ctx,
 		key,
