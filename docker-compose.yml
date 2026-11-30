@@ -24,6 +24,8 @@ services:
       CLICKHOUSE_DB: analytics
       CLICKHOUSE_USER: admin
       CLICKHOUSE_PASSWORD: admin
+    volumes:
+      - ./migrations/002_clickhouse_events.sql:/docker-entrypoint-initdb.d/002_clickhouse_events.sql:ro
     ports:
       - "8123:8123"
       - "9000:9000"

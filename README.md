@@ -238,6 +238,14 @@ empty database before the migration was mounted, apply it once from the repo roo
 docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U admin -d analytics < migrations/001_init.sql
 ```
 
+On a fresh ClickHouse container, Compose loads `migrations/002_clickhouse_events.sql`
+to create `default.events`. For an existing ClickHouse data directory, apply
+the migration from the repo root:
+
+```bash
+docker compose exec -T clickhouse clickhouse-client --user admin --password admin --multiquery < migrations/002_clickhouse_events.sql
+```
+
 After setting up the databases, run `go run ./cmd/api` to start the server
 without creating sample records. For local development, run
 `go run ./cmd/api -seed-demo` to create a sample user, project, and event.
