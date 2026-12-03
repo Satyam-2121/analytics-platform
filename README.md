@@ -230,6 +230,20 @@ Responsibilities:
 
 ## Starting the API
 
+From the repository root, start the development databases before running the Go
+server. This requires Go 1.25 or newer and Docker Compose.
+
+```bash
+docker compose up -d
+docker compose ps
+```
+
+The API runs on the host, not in Compose. It expects PostgreSQL on port 5432,
+ClickHouse on port 9000, and Redis on port 6380. If the API reports a connection
+error immediately after starting the containers, inspect
+`docker compose logs postgres clickhouse` and wait for the databases to finish
+initializing before retrying. Redis is optional for startup.
+
 On a fresh Compose database, PostgreSQL runs `migrations/001_init.sql` to
 create the user and project tables. If you already started PostgreSQL with an
 empty database before the migration was mounted, apply it once from the repo root:
