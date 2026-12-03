@@ -244,6 +244,10 @@ error immediately after starting the containers, inspect
 `docker compose logs postgres clickhouse` and wait for the databases to finish
 initializing before retrying. Redis is optional for startup.
 
+Set `DATABASE_URL` to use a different PostgreSQL server. For example,
+`DATABASE_URL=postgres://localhost:15432/analytics go run ./cmd/api`
+uses port 15432 and the local PostgreSQL account.
+
 On a fresh Compose database, PostgreSQL runs `migrations/001_init.sql` to
 create the user and project tables. If you already started PostgreSQL with an
 empty database before the migration was mounted, apply it once from the repo root:
