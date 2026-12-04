@@ -253,6 +253,8 @@ Set `CLICKHOUSE_DSN` to use a different ClickHouse server. For example,
 connects to port 19000 as `admin`. The selected database must contain the
 `events` table.
 
+Set `REDIS_ADDR` to the Redis host and port, such as `127.0.0.1:6379`.
+
 On a fresh Compose database, PostgreSQL runs `migrations/001_init.sql` to
 create the user and project tables. If you already started PostgreSQL with an
 empty database before the migration was mounted, apply it once from the repo root:
