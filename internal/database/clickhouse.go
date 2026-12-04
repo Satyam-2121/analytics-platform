@@ -2,28 +2,30 @@ package database
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"os"
 
 	"github.com/ClickHouse/clickhouse-go/v2"
 )
 
 func ConnectClickHouse() (clickhouse.Conn, error) {
-	conn, err := clickhouse.Open(&clickhouse.Options{
-		Addr: []string{"localhost:9000"},
-		Auth: clickhouse.Auth{
-			Database: "default",
-			Username: "admin",
-			Password: "admin",
-		
-		},
-		
-	})
+	dsn := os.Getenv("CLICKHOUSE_DSN")
+	if dsn == "" {
+		dsn = "clickhouse://admin:admin@localhost:9000/default"
+	}
 
+	options, err := clickhouse.ParseDSN(dsn)
+	if err != nil {
+		return nil, errors.New("invalid ClickHouse connection configuration; check CLICKHOUSE_DSN")
+	}
+	conn, err := clickhouse.Open(options)
 	if err != nil {
 		return nil, err
 	}
 
 	if err := conn.Ping(context.Background()); err != nil {
+		conn.Close()
 		return nil, err
 	}
 

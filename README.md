@@ -248,6 +248,11 @@ Set `DATABASE_URL` to use a different PostgreSQL server. For example,
 `DATABASE_URL=postgres://localhost:15432/analytics go run ./cmd/api`
 uses port 15432 and the local PostgreSQL account.
 
+Set `CLICKHOUSE_DSN` to use a different ClickHouse server. For example,
+`CLICKHOUSE_DSN=clickhouse://admin@localhost:19000/default go run ./cmd/api`
+connects to port 19000 as `admin`. The selected database must contain the
+`events` table.
+
 On a fresh Compose database, PostgreSQL runs `migrations/001_init.sql` to
 create the user and project tables. If you already started PostgreSQL with an
 empty database before the migration was mounted, apply it once from the repo root:
