@@ -12,14 +12,17 @@ import (
 	"analytics-platform/internal/services"
 )
 
-func Start(db *database.Database) {
-
-	mux := http.NewServeMux()
-
-	mux.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusOK)
-		w.Write([]byte("OK"))
+func registerHealth(mux *http.ServeMux) {
+	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		_, _ = w.Write([]byte("OK"))
 	})
+}
+
+func Start(db *database.Database) {
+	mux := http.NewServeMux()
+	registerHealth(mux)
 
 	// Repositories
 
