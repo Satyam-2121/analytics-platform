@@ -102,3 +102,18 @@ func TestCreateEventRequiresSingleJSONValue(t *testing.T) {
 		})
 	}
 }
+
+func TestInvalidEventDoesNotEchoPayload(t *testing.T) {
+	repo := &stubEventWriter{}
+	body := `{"event":"page_view","project_id":1,"timestamp":"invalid-date-marker"}`
+	req := httptest.NewRequest(http.MethodPost, "/events", strings.NewReader(body))
+	req.Header.Set("X-API-Key", "project-one-key")
+	res := httptest.NewRecorder()
+	middleware.APIKeyMiddleware(testProjectLookup{}, NewEventHandler(repo).CreateEvent)(res, req)
+	if res.Code != http.StatusBadRequest || res.Body.String() != "invalid event JSON\n" {
+		t.Fatalf("got status %d and response %q", res.Code, res.Body.String())
+	}
+	if len(repo.events) != 0 {
+		t.Fatalf("invalid event persisted")
+	}
+}
