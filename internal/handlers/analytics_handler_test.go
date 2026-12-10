@@ -69,7 +69,7 @@ func (s *stubAnalytics) GetTopPages(ctx context.Context, _ int) ([]repositories.
 
 type stubAnalyticsCache struct {
 	value            string
-	err              error
+	err, setErr      error
 	setKey, setValue string
 	getContextErr    error
 }
@@ -80,7 +80,7 @@ func (s *stubAnalyticsCache) Get(ctx context.Context, _ string) (string, error) 
 }
 func (s *stubAnalyticsCache) Set(_ context.Context, key, value string) error {
 	s.setKey, s.setValue = key, value
-	return nil
+	return s.setErr
 }
 
 func TestAnalyticsReadsPassRequestCancellation(t *testing.T) {
@@ -147,5 +147,23 @@ func TestTotalEventsResponseIsConsistentAcrossCacheStates(t *testing.T) {
 				t.Errorf("got cache write %q=%q, want analytics:events:1=42", cache.setKey, cache.setValue)
 			}
 		})
+	}
+}
+
+func TestTotalEventsSucceedsWhenCacheWriteFails(t *testing.T) {
+	repo := &stubAnalytics{total: 17}
+	cache := &stubAnalyticsCache{err: errors.New("cache miss"), setErr: errors.New("cache offline")}
+	handler := middleware.APIKeyMiddleware(testProjectLookup{}, NewAnalyticsHandler(repo, cache).GetTotalEvents)
+	req := httptest.NewRequest(http.MethodGet, "/analytics/events?project_id=1", nil)
+	req.Header.Set("X-API-Key", "project-one-key")
+	res := httptest.NewRecorder()
+
+	handler(res, req)
+
+	if res.Code != http.StatusOK || strings.TrimSpace(res.Body.String()) != `{"total_events":17}` {
+		t.Fatalf("got status %d, body %q; want 200 and the database count", res.Code, res.Body.String())
+	}
+	if repo.calls != 1 || cache.setKey != "analytics:events:1" || cache.setValue != "17" {
+		t.Fatalf("got %d database calls and cache write %q=%q", repo.calls, cache.setKey, cache.setValue)
 	}
 }
