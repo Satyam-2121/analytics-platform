@@ -167,3 +167,26 @@ func TestTotalEventsSucceedsWhenCacheWriteFails(t *testing.T) {
 		t.Fatalf("got %d database calls and cache write %q=%q", repo.calls, cache.setKey, cache.setValue)
 	}
 }
+
+func TestTotalEventsPreservesLargeCountsFromDatabaseAndCache(t *testing.T) {
+	const total uint64 = 1<<64 - 1
+	const decimal = "18446744073709551615"
+	repo := &stubAnalytics{total: total}
+	cache := &stubAnalyticsCache{value: "18446744073709551616"}
+	handler := middleware.APIKeyMiddleware(testProjectLookup{}, NewAnalyticsHandler(repo, cache).GetTotalEvents)
+
+	for range 2 {
+		req := httptest.NewRequest(http.MethodGet, "/analytics/events?project_id=1", nil)
+		req.Header.Set("X-API-Key", "project-one-key")
+		res := httptest.NewRecorder()
+		handler(res, req)
+		if res.Code != http.StatusOK || strings.TrimSpace(res.Body.String()) != `{"total_events":`+decimal+`}` {
+			t.Fatalf("got %d %q; want an exact uint64 count", res.Code, res.Body.String())
+		}
+		// Use the value written on the first request on the next cache read.
+		cache.value = cache.setValue
+	}
+	if repo.calls != 1 || cache.setValue != decimal {
+		t.Fatalf("got %d repository calls and cache value %q", repo.calls, cache.setValue)
+	}
+}
