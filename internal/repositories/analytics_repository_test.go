@@ -1,9 +1,14 @@
 package repositories
 
 import (
+	"context"
 	"errors"
 	"reflect"
+	"strings"
 	"testing"
+
+	"analytics-platform/internal/database"
+	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
 )
 
 type fakePageRows struct {
@@ -59,5 +64,43 @@ func TestCollectPageStatsRejectsIncompleteResults(t *testing.T) {
 				t.Fatalf("got %v, %v; want nil, %v", got, err, tc.want)
 			}
 		})
+	}
+}
+
+type queryRecordingConn struct {
+	driver.Conn
+	query string
+	args  []any
+	rows  *recordingPageRows
+}
+
+func (c *queryRecordingConn) Query(_ context.Context, query string, args ...any) (driver.Rows, error) {
+	c.query, c.args = query, args
+	return c.rows, nil
+}
+
+type recordingPageRows struct {
+	driver.Rows
+	fakePageRows
+	closed bool
+}
+
+func (r *recordingPageRows) Next() bool             { return r.fakePageRows.Next() }
+func (r *recordingPageRows) Scan(dest ...any) error { return r.fakePageRows.Scan(dest...) }
+func (r *recordingPageRows) Err() error             { return r.fakePageRows.Err() }
+func (r *recordingPageRows) Close() error           { r.closed = true; return nil }
+
+func TestTopPagesBreaksCountTiesByPage(t *testing.T) {
+	rows := &recordingPageRows{fakePageRows: fakePageRows{pages: []PageStat{{Page: "/a", Count: 2}, {Page: "/b", Count: 2}}}}
+	conn := &queryRecordingConn{rows: rows}
+	repo := NewAnalyticsRepository(&database.Database{CH: conn})
+
+	pages, err := repo.GetTopPages(context.Background(), 7)
+	if err != nil || !reflect.DeepEqual(pages, rows.pages) || !rows.closed {
+		t.Fatalf("got pages %v, error %v, closed %v", pages, err, rows.closed)
+	}
+	query := strings.Join(strings.Fields(conn.query), " ")
+	if !strings.Contains(query, "ORDER BY count(*) DESC, page ASC") || !reflect.DeepEqual(conn.args, []any{7}) {
+		t.Fatalf("expected project-scoped query with a page tie-breaker; got %q and %v", query, conn.args)
 	}
 }

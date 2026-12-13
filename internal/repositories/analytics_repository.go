@@ -50,7 +50,7 @@ func (r *AnalyticsRepository) GetTopPages(ctx context.Context, projectID int) ([
 		FROM events
 		WHERE project_id = ?
 		GROUP BY page
-		ORDER BY count(*) DESC
+		ORDER BY count(*) DESC, page ASC
 		`,
 		projectID,
 	)
