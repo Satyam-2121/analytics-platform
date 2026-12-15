@@ -83,9 +83,17 @@ Response:
 
 ### Redis Caching
 
-Frequently requested analytics results are cached in Redis.
-The API can start while Redis is unavailable and queries ClickHouse when the
-cache lookup fails. It resumes caching once Redis is reachable.
+The total event count at `GET /analytics/events?project_id=...` is cached
+per project for five minutes. Ingesting an event does not invalidate that
+count, so a successful ingest can take up to one cache window to appear in
+the total. Top pages are queried directly from ClickHouse and can reflect
+new events before the cached total does.
+
+For a local demo with a fresh project, send all sample events before the
+first total-count request. The API can start while Redis is unavailable and
+falls back to ClickHouse if the cache lookup fails. Each cache read or write
+has a 300 ms deadline so an unhealthy cache does not hold up the request
+indefinitely.
 
 Benefits:
 
