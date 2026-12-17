@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"analytics-platform/internal/middleware"
 	"analytics-platform/internal/models"
@@ -115,5 +116,24 @@ func TestInvalidEventDoesNotEchoPayload(t *testing.T) {
 	}
 	if len(repo.events) != 0 {
 		t.Fatalf("invalid event persisted")
+	}
+}
+
+func TestCreateEventPreservesExplicitEventTime(t *testing.T) {
+	repo := &stubEventWriter{}
+	handler := middleware.APIKeyMiddleware(testProjectLookup{}, NewEventHandler(repo).CreateEvent)
+	body := `{"event":"page_view","page":"/pricing","project_id":1,"timestamp":"2026-12-17T15:00:00+05:30"}`
+	req := httptest.NewRequest(http.MethodPost, "/events", strings.NewReader(body))
+	req.Header.Set("X-API-Key", "project-one-key")
+	res := httptest.NewRecorder()
+
+	handler(res, req)
+
+	if res.Code != http.StatusCreated || len(repo.events) != 1 {
+		t.Fatalf("got status %d and %d stored events", res.Code, len(repo.events))
+	}
+	want := time.Date(2026, time.December, 17, 9, 30, 0, 0, time.UTC)
+	if got := repo.events[0].Timestamp; !got.Equal(want) {
+		t.Fatalf("stored timestamp = %v, want instant %v", got, want)
 	}
 }
