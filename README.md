@@ -346,6 +346,15 @@ Response:
 
 ---
 
+## Tests
+
+Run `go test ./...` from the repo root. If `redis-server` is on your PATH,
+the cache integration test starts its own Redis process on a temporary
+loopback port with a fresh test-only password, checks separate project keys
+and their five-minute TTL, and shuts it down. It does not use configured Redis.
+
+---
+
 ## Project Structure
 
 ```text
