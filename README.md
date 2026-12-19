@@ -63,7 +63,7 @@ Current metrics:
 
 * Total Events
 * Top Pages
-* Page View Counts
+* Event counts by page
 
 Example query:
 
@@ -333,14 +333,14 @@ Response:
 GET /analytics/pages?project_id=1
 ```
 
-Response:
+Counts all event types by page for the selected project, not just page views.
+For example, if the project has one `page_view` and one `cta_click` on
+`/pricing` and one `page_view` on `/docs`, the response is:
 
 ```json
 [
-  {
-    "page": "/pricing",
-    "count": 420
-  }
+  { "page": "/pricing", "count": 2 },
+  { "page": "/docs", "count": 1 }
 ]
 ```
 
