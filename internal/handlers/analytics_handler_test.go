@@ -117,6 +117,8 @@ func TestTotalEventsResponseIsConsistentAcrossCacheStates(t *testing.T) {
 		{"cache hit", "42", nil, 0},
 		{"cache miss", "", errors.New("cache miss"), 1},
 		{"invalid cache value", "not-a-number", nil, 1},
+		{"negative cache value", "-1", nil, 1},
+		{"overflowing cache value", "18446744073709551616", nil, 1},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
