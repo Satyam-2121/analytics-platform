@@ -69,6 +69,7 @@ Example query:
 
 ```http
 GET /analytics/events?project_id=1
+X-API-Key: PROJECT_API_KEY
 ```
 
 Response:
@@ -286,6 +287,12 @@ The demo startup prints the new project's API key.
 
 ## API Endpoints
 
+Send `X-API-Key` on all three endpoints below, including both analytics
+reads. The `project_id` in the body or query string must match the project
+that owns the key. A missing or unknown key returns `401`; a valid key for a
+different project returns `403`. If the project lookup is unavailable, the API
+returns `503` rather than treating the key as invalid.
+
 ### Create Event
 
 ```http
@@ -315,6 +322,7 @@ Request:
 
 ```http
 GET /analytics/events?project_id=1
+X-API-Key: PROJECT_API_KEY
 ```
 
 Response:
@@ -331,6 +339,7 @@ Response:
 
 ```http
 GET /analytics/pages?project_id=1
+X-API-Key: PROJECT_API_KEY
 ```
 
 Counts all event types by page for the selected project, not just page views.
