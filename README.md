@@ -358,9 +358,11 @@ For example, if the project has one `page_view` and one `cta_click` on
 ## Tests
 
 Run `go test ./...` from the repo root. If `redis-server` is on your PATH,
-the cache integration test starts its own Redis process on a temporary
-loopback port with a fresh test-only password, checks separate project keys
-and their five-minute TTL, and shuts it down. It does not use configured Redis.
+the cache integration tests start their own Redis processes on temporary
+loopback ports with test-only passwords. They check project key isolation,
+five-minute TTLs, and cache fallback and refill across a real Redis restart
+using the analytics HTTP handler with stubbed project lookup and event counts.
+They do not use configured Redis or require PostgreSQL or ClickHouse.
 
 ---
 
