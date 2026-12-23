@@ -137,3 +137,25 @@ func TestCreateEventPreservesExplicitEventTime(t *testing.T) {
 		t.Fatalf("stored timestamp = %v, want instant %v", got, want)
 	}
 }
+
+// MaxBytesReader must admit an event exactly at the advertised limit, not
+// reject it early or permit an extra byte after the JSON document.
+func TestCreateEventEnforcesExactBodyLimit(t *testing.T) {
+	const event = `{"event":"view","project_id":1}`
+	for _, tc := range []struct {
+		extra, status, stored int
+	}{
+		{0, http.StatusCreated, 1},
+		{1, http.StatusRequestEntityTooLarge, 0},
+	} {
+		repo := &stubEventWriter{}
+		body := event + strings.Repeat(" ", maxEventBodyBytes-len(event)+tc.extra)
+		req := httptest.NewRequest(http.MethodPost, "/events", strings.NewReader(body))
+		req.Header.Set("X-API-Key", "project-one-key")
+		res := httptest.NewRecorder()
+		middleware.APIKeyMiddleware(testProjectLookup{}, NewEventHandler(repo).CreateEvent)(res, req)
+		if res.Code != tc.status || len(repo.events) != tc.stored {
+			t.Errorf("body size %d: got status %d and %d writes, want %d and %d", len(body), res.Code, len(repo.events), tc.status, tc.stored)
+		}
+	}
+}
