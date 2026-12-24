@@ -388,3 +388,6 @@ analytics-platform
 Updated project documentation.
 Analytics API secured with project API keys.
 Cache layer powered by Redis.
+
+On SIGINT or SIGTERM, the API stops accepting new connections, allows active
+HTTP requests up to 15 seconds to finish, then closes its database clients.

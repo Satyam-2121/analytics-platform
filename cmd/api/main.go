@@ -5,6 +5,9 @@ import (
 	"flag"
 	"fmt"
 	"log"
+	"os"
+	"os/signal"
+	"syscall"
 	"time"
 
 	"analytics-platform/internal/database"
@@ -17,15 +20,25 @@ func main() {
 	seedDemo := flag.Bool("seed-demo", false, "create a demo user, project, and event for local development")
 	flag.Parse()
 
-	postgres, err := database.ConnectPostgres()
-	if err != nil {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	if err := run(ctx, *seedDemo); err != nil {
 		log.Fatal(err)
 	}
+}
+
+func run(ctx context.Context, seedDemo bool) error {
+	postgres, err := database.ConnectPostgres()
+	if err != nil {
+		return err
+	}
+	defer postgres.Close()
 
 	clickhouseConn, err := database.ConnectClickHouse()
 	if err != nil {
-		log.Fatal(err)
+		return err
 	}
+	defer clickhouseConn.Close()
 
 	db := &database.Database{
 		Postgres: postgres,
@@ -33,10 +46,11 @@ func main() {
 		CH:       clickhouseConn,
 	}
 
-	if *seedDemo {
+	defer db.Redis.Close()
+	if seedDemo {
 		createDemoData(db)
 	}
-	server.Start(db)
+	return server.Start(ctx, db)
 }
 
 func createDemoData(db *database.Database) {

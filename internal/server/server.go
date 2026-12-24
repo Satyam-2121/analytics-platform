@@ -1,7 +1,10 @@
 package server
 
 import (
+	"context"
+	"errors"
 	"log"
+	"net"
 	"net/http"
 	"time"
 
@@ -20,7 +23,7 @@ func registerHealth(mux *http.ServeMux) {
 	})
 }
 
-func Start(db *database.Database) {
+func Start(ctx context.Context, db *database.Database) error {
 	mux := http.NewServeMux()
 	registerHealth(mux)
 
@@ -83,8 +86,35 @@ func Start(db *database.Database) {
 		ReadTimeout:       15 * time.Second,
 		IdleTimeout:       60 * time.Second,
 	}
-	err := server.ListenAndServe()
+	listener, err := net.Listen("tcp", server.Addr)
 	if err != nil {
-		log.Fatal(err)
+		return err
+	}
+	return serveUntilCanceled(ctx, server, listener)
+}
+
+// Stop accepting requests on cancellation, allowing in-progress writes and
+// reads to finish before the caller closes the database connections.
+func serveUntilCanceled(ctx context.Context, server *http.Server, listener net.Listener) error {
+	served := make(chan error, 1)
+	go func() { served <- server.Serve(listener) }()
+	select {
+	case err := <-served:
+		if errors.Is(err, http.ErrServerClosed) {
+			return nil
+		}
+		return err
+	case <-ctx.Done():
+		deadline, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancel()
+		if err := server.Shutdown(deadline); err != nil {
+			_ = server.Close()
+			return err
+		}
+		err := <-served
+		if errors.Is(err, http.ErrServerClosed) {
+			return nil
+		}
+		return err
 	}
 }
