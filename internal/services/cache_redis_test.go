@@ -9,10 +9,12 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os/exec"
+	"reflect"
 	"strconv"
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/redis/go-redis/v9"
 
 	"analytics-platform/internal/handlers"
@@ -160,4 +162,63 @@ func TestAnalyticsCacheFallbackAndRefillAfterRedisRestart(t *testing.T) {
 	get(`{"total_events":4}`, 3) // new Redis is empty; cache is refilled
 	reader.total = 5
 	get(`{"total_events":4}`, 3)
+}
+
+type multiProjectLookup struct{}
+
+func (multiProjectLookup) GetByAPIKey(_ context.Context, key string) (*models.Project, error) {
+	switch key {
+	case "fixture-one":
+		return &models.Project{ID: 1}, nil
+	case "fixture-two":
+		return &models.Project{ID: 2}, nil
+	default:
+		return nil, pgx.ErrNoRows
+	}
+}
+
+type multiProjectCounts struct {
+	totals map[int]uint64
+	calls  []int
+}
+
+func (r *multiProjectCounts) GetTotalEvents(_ context.Context, id int) (uint64, error) {
+	r.calls = append(r.calls, id)
+	return r.totals[id], nil
+}
+
+func (r *multiProjectCounts) GetTopPages(context.Context, int) ([]repositories.PageStat, error) {
+	return nil, nil
+}
+
+func TestAnalyticsHTTPDoesNotShareCachedCountsAcrossProjects(t *testing.T) {
+	client, start := isolatedRedis(t)
+	start()
+	reader := &multiProjectCounts{totals: map[int]uint64{1: 42, 2: 9}}
+	handler := middleware.APIKeyMiddleware(multiProjectLookup{}, handlers.NewAnalyticsHandler(reader, NewCacheService(client)).GetTotalEvents)
+	get := func(key, project string, status int, want string) {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodGet, "/analytics/events?project_id="+project, nil)
+		req.Header.Set("X-API-Key", key)
+		res := httptest.NewRecorder()
+		handler(res, req)
+		if res.Code != status || res.Body.String() != want+"\n" {
+			t.Fatalf("project %s: status %d body %q; want %d %s", project, res.Code, res.Body.String(), status, want)
+		}
+		if got := res.Header().Get("Cache-Control"); got != "private, no-store" {
+			t.Fatalf("Cache-Control = %q; want private, no-store", got)
+		}
+	}
+
+	get("fixture-one", "1", http.StatusOK, `{"total_events":42}`)
+	get("fixture-two", "2", http.StatusOK, `{"total_events":9}`)
+	reader.totals[1], reader.totals[2] = 100, 200
+	get("fixture-one", "2", http.StatusForbidden, "project does not match api key")
+	get("fixture-two", "1", http.StatusForbidden, "project does not match api key")
+	get("unknown", "1", http.StatusUnauthorized, "invalid api key")
+	get("fixture-two", "2", http.StatusOK, `{"total_events":9}`)
+	get("fixture-one", "1", http.StatusOK, `{"total_events":42}`)
+	if !reflect.DeepEqual(reader.calls, []int{1, 2}) {
+		t.Fatalf("database reads = %v; want only the two initial fills", reader.calls)
+	}
 }
