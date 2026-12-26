@@ -152,7 +152,7 @@ Return Response
 
 ### Backend
 
-* Go 1.24+
+* Go 1.25+
 * Standard Library HTTP Server
 * Context-based Database Operations
 
@@ -284,6 +284,41 @@ After setting up the databases, run `go run ./cmd/api` to start the server
 without creating sample records. For local development, run
 `go run ./cmd/api -seed-demo` to create a sample user, project, and event.
 The demo startup prints the new project's API key.
+
+### Try the seeded project locally
+
+With a fresh demo project from `-seed-demo`, copy its numeric ID and API key
+from the server log into a second terminal. Use only the local development
+database and key; do not share the key or run this against an existing project.
+
+```bash
+(
+set -e
+read -r -p 'Demo project ID: ' PROJECT_ID
+[[ $PROJECT_ID =~ ^[1-9][0-9]*$ ]] || { echo 'Enter a numeric project ID'; exit 1; }
+read -r -s -p 'Demo API key: ' API_KEY
+printf '\n'
+API=http://localhost:8080
+
+for PAGE in /pricing /docs; do
+  curl --fail-with-body -sS -X POST "$API/events" \
+    -H "X-API-Key: $API_KEY" -H 'Content-Type: application/json' \
+    -d "{\"event\":\"page_view\",\"page\":\"$PAGE\",\"user_id\":\"demo\",\"project_id\":$PROJECT_ID}"
+  printf '\n'
+done
+
+curl --fail-with-body -sS -H "X-API-Key: $API_KEY" "$API/analytics/events?project_id=$PROJECT_ID"
+printf '\n'
+curl --fail-with-body -sS -H "X-API-Key: $API_KEY" "$API/analytics/pages?project_id=$PROJECT_ID"
+printf '\n'
+
+)
+```
+
+If both POSTs succeed before the first HTTP totals read, the expected total
+is 3 (the seed event plus two new events), with 2 events on `/pricing` and
+1 on `/docs`. Use a newly seeded project for each fresh-count walkthrough;
+repeating these POSTs creates additional events.
 
 ## API Endpoints
 
