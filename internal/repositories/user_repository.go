@@ -17,7 +17,7 @@ func NewUserRepository(db *database.Database) *UserRepository {
 	}
 }
 
-func (r *UserRepository) CreateUser(email string) (*models.User, error) {
+func (r *UserRepository) CreateUser(ctx context.Context, email string) (*models.User, error) {
 
 	query := `
 	INSERT INTO users(email)
@@ -28,7 +28,7 @@ func (r *UserRepository) CreateUser(email string) (*models.User, error) {
 	var user models.User
 
 	err := r.DB.Postgres.QueryRow(
-		context.Background(),
+		ctx,
 		query,
 		email,
 	).Scan(

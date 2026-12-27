@@ -20,7 +20,7 @@ func NewProjectRepository(db *database.Database) *ProjectRepository {
 	}
 }
 
-func (r *ProjectRepository) CreateProject(name string, userID int) (*models.Project, error) {
+func (r *ProjectRepository) CreateProject(ctx context.Context, name string, userID int) (*models.Project, error) {
 
 	query := `
 	INSERT INTO projects(name, user_id, api_key)
@@ -31,7 +31,7 @@ func (r *ProjectRepository) CreateProject(name string, userID int) (*models.Proj
 	var project models.Project
 
 	err := r.DB.Postgres.QueryRow(
-		context.Background(),
+		ctx,
 		query,
 		name,
 		userID,

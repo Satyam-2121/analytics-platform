@@ -48,38 +48,50 @@ func run(ctx context.Context, seedDemo bool) error {
 
 	defer db.Redis.Close()
 	if seedDemo {
-		createDemoData(db)
+		if err := createDemoData(ctx, repositories.NewUserRepository(db), repositories.NewProjectRepository(db), repositories.NewEventRepository(db), repositories.NewAnalyticsRepository(db)); err != nil {
+			return fmt.Errorf("seed demo data: %w", err)
+		}
 	}
 	return server.Start(ctx, db)
 }
 
-func createDemoData(db *database.Database) {
-	userRepo := repositories.NewUserRepository(db)
+type demoUsers interface {
+	CreateUser(context.Context, string) (*models.User, error)
+}
+type demoProjects interface {
+	CreateProject(context.Context, string, int) (*models.Project, error)
+}
+type demoEvents interface {
+	CreateEvent(context.Context, models.Event) error
+}
+type demoAnalytics interface {
+	GetTotalEvents(context.Context, int) (uint64, error)
+	GetTopPages(context.Context, int) ([]repositories.PageStat, error)
+}
+
+func createDemoData(ctx context.Context, userRepo demoUsers, projectRepo demoProjects, eventRepo demoEvents, analyticsRepo demoAnalytics) error {
 
 	email := fmt.Sprintf("test%d@example.com", time.Now().UnixNano())
 
-	user, err := userRepo.CreateUser(email)
+	user, err := userRepo.CreateUser(ctx, email)
 	if err != nil {
-		log.Fatal(err)
+		return fmt.Errorf("create demo user: %w", err)
 	}
 
 	log.Printf("User created: %+v\n", user)
 
-	projectRepo := repositories.NewProjectRepository(db)
-
 	project, err := projectRepo.CreateProject(
+		ctx,
 		"My Analytics App",
 		user.ID,
 	)
 	if err != nil {
-		log.Fatal(err)
+		return fmt.Errorf("create demo project: %w", err)
 	}
 
 	log.Printf("Project created: %+v\n", project)
 
-	eventRepo := repositories.NewEventRepository(db)
-
-	err = eventRepo.CreateEvent(context.Background(), models.Event{
+	err = eventRepo.CreateEvent(ctx, models.Event{
 		Event:     "page_view",
 		Page:      "/pricing",
 		UserID:    "u123",
@@ -87,23 +99,22 @@ func createDemoData(db *database.Database) {
 		Timestamp: time.Now(),
 	})
 	if err != nil {
-		log.Fatal(err)
+		return fmt.Errorf("insert demo event: %w", err)
 	}
 
 	log.Println("Event inserted successfully")
 
-	analyticsRepo := repositories.NewAnalyticsRepository(db)
-
-	total, err := analyticsRepo.GetTotalEvents(context.Background(), project.ID)
+	total, err := analyticsRepo.GetTotalEvents(ctx, project.ID)
 	if err != nil {
-		log.Fatal(err)
+		return fmt.Errorf("count demo events: %w", err)
 	}
 
 	log.Printf("Total Events: %d\n", total)
 
-	_, err = analyticsRepo.GetTopPages(context.Background(), project.ID)
+	_, err = analyticsRepo.GetTopPages(ctx, project.ID)
 	if err != nil {
-		log.Fatal(err)
+		return fmt.Errorf("query demo pages: %w", err)
 	}
 	log.Println("Demo data created")
+	return nil
 }
