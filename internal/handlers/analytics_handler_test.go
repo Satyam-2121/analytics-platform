@@ -169,3 +169,27 @@ func TestTotalEventsSucceedsWhenCacheWriteFails(t *testing.T) {
 		t.Fatalf("got %d database calls and cache write %q=%q", repo.calls, cache.setKey, cache.setValue)
 	}
 }
+
+func TestAnalyticsRejectsAmbiguousOrMalformedProjectQueries(t *testing.T) {
+	h := NewAnalyticsHandler(nil, nil) // Invalid requests must never reach storage or cache.
+	for _, path := range []struct {
+		url     string
+		handler http.HandlerFunc
+	}{
+		{"/analytics/events", h.GetTotalEvents},
+		{"/analytics/pages", h.GetTopPages},
+	} {
+		for _, query := range []string{"", "?project_id=", "?project_id=0", "?project_id=-1",
+			"?project_id=1&project_id=2", "?project_id=1&project_id=1", "?project_id=1&bad=%zz"} {
+			t.Run(path.url+query, func(t *testing.T) {
+				req := httptest.NewRequest(http.MethodGet, path.url+query, nil)
+				req.Header.Set("X-API-Key", "project-one-key")
+				res := httptest.NewRecorder()
+				middleware.APIKeyMiddleware(testProjectLookup{}, path.handler)(res, req)
+				if res.Code != http.StatusBadRequest {
+					t.Fatalf("got %d, want 400", res.Code)
+				}
+			})
+		}
+	}
+}

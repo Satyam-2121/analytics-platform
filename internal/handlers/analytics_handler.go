@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"net/url"
 	"strconv"
 
 	"analytics-platform/internal/middleware"
@@ -37,6 +38,23 @@ func NewAnalyticsHandler(
 	}
 }
 
+// Reject malformed and ambiguous queries instead of silently taking the first value.
+func readProjectID(rawQuery string) (int, error) {
+	query, err := url.ParseQuery(rawQuery)
+	if err != nil {
+		return 0, err
+	}
+	values := query["project_id"]
+	if len(values) != 1 {
+		return 0, fmt.Errorf("expected exactly one project_id")
+	}
+	id, err := strconv.Atoi(values[0])
+	if err != nil || id <= 0 {
+		return 0, fmt.Errorf("invalid project_id")
+	}
+	return id, nil
+}
+
 func (h *AnalyticsHandler) GetTotalEvents(
 	w http.ResponseWriter,
 	r *http.Request,
@@ -47,9 +65,7 @@ func (h *AnalyticsHandler) GetTotalEvents(
 		return
 	}
 
-	projectIDStr := r.URL.Query().Get("project_id")
-
-	projectID, err := strconv.Atoi(projectIDStr)
+	projectID, err := readProjectID(r.URL.RawQuery)
 	if err != nil {
 		http.Error(w, "invalid project_id", http.StatusBadRequest)
 		return
@@ -104,9 +120,7 @@ func (h *AnalyticsHandler) GetTopPages(
 		return
 	}
 
-	projectIDStr := r.URL.Query().Get("project_id")
-
-	projectID, err := strconv.Atoi(projectIDStr)
+	projectID, err := readProjectID(r.URL.RawQuery)
 	if err != nil {
 		http.Error(w, "invalid project_id", http.StatusBadRequest)
 		return
