@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 
@@ -31,12 +32,18 @@ func APIKeyMiddleware(
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "private, no-store")
 
-		apiKey := r.Header.Get("X-API-Key")
-
-		if apiKey == "" {
+		keys := r.Header.Values("X-API-Key")
+		if len(keys) == 0 || (len(keys) == 1 && keys[0] == "") {
 			http.Error(w, "missing api key", http.StatusUnauthorized)
 			return
 		}
+		// Reject repeated or proxy-combined credentials rather than accepting
+		// whichever value happened to be listed first.
+		if len(keys) != 1 || strings.Contains(keys[0], ",") {
+			http.Error(w, "invalid api key", http.StatusUnauthorized)
+			return
+		}
+		apiKey := keys[0]
 
 		project, err := projectRepo.GetByAPIKey(r.Context(), apiKey)
 		if err != nil {

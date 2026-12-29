@@ -66,3 +66,20 @@ func TestLookupFailuresReturnAppropriateStatus(t *testing.T) {
 		})
 	}
 }
+
+func TestAmbiguousAPIKeyHeadersAreRejectedBeforeLookup(t *testing.T) {
+	h := APIKeyMiddleware(nil, func(http.ResponseWriter, *http.Request) {
+		t.Fatal("ambiguous key reached handler")
+	})
+	for _, keys := range [][]string{{"key-one", "key-two"}, {"same", "same"}, {"key-one, key-two"}, {"", "key-two"}} {
+		req := httptest.NewRequest(http.MethodGet, "/", nil)
+		for _, key := range keys {
+			req.Header.Add("X-API-Key", key)
+		}
+		w := httptest.NewRecorder()
+		h(w, req)
+		if w.Code != http.StatusUnauthorized || w.Header().Get("Cache-Control") != "private, no-store" {
+			t.Fatalf("bad response for repeated credentials: %d", w.Code)
+		}
+	}
+}
