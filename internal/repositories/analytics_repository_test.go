@@ -104,3 +104,26 @@ func TestTopPagesBreaksCountTiesByPage(t *testing.T) {
 		t.Fatalf("expected project-scoped query with a page tie-breaker; got %q and %v", query, conn.args)
 	}
 }
+
+func TestTopPagesClosesRowsOnPartialResults(t *testing.T) {
+	failure := errors.New("incomplete ClickHouse response")
+	for _, tc := range []struct {
+		name             string
+		scanErr, rowsErr error
+	}{
+		{"scan failure", failure, nil},
+		{"iteration failure after a row", nil, failure},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rows := &recordingPageRows{fakePageRows: fakePageRows{
+				pages:   []PageStat{{Page: "/home", Count: 5}},
+				scanErr: tc.scanErr, rowsErr: tc.rowsErr,
+			}}
+			repo := NewAnalyticsRepository(&database.Database{CH: &queryRecordingConn{rows: rows}})
+			pages, err := repo.GetTopPages(context.Background(), 7)
+			if pages != nil || !errors.Is(err, failure) || !rows.closed {
+				t.Fatalf("got pages %v, error %v, closed %v", pages, err, rows.closed)
+			}
+		})
+	}
+}
