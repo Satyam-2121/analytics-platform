@@ -69,13 +69,18 @@ func TestCollectPageStatsRejectsIncompleteResults(t *testing.T) {
 
 type queryRecordingConn struct {
 	driver.Conn
-	query string
-	args  []any
-	rows  *recordingPageRows
+	ctx      context.Context
+	queryErr error
+	query    string
+	args     []any
+	rows     *recordingPageRows
 }
 
-func (c *queryRecordingConn) Query(_ context.Context, query string, args ...any) (driver.Rows, error) {
-	c.query, c.args = query, args
+func (c *queryRecordingConn) Query(ctx context.Context, query string, args ...any) (driver.Rows, error) {
+	c.ctx, c.query, c.args = ctx, query, args
+	if c.queryErr != nil {
+		return nil, c.queryErr
+	}
 	return c.rows, nil
 }
 
@@ -125,5 +130,56 @@ func TestTopPagesClosesRowsOnPartialResults(t *testing.T) {
 				t.Fatalf("got pages %v, error %v, closed %v", pages, err, rows.closed)
 			}
 		})
+	}
+}
+
+type recordingCountRow struct {
+	driver.Row
+	count uint64
+	err   error
+}
+
+func (r recordingCountRow) Scan(dest ...any) error {
+	if r.err != nil {
+		return r.err
+	}
+	*dest[0].(*uint64) = r.count
+	return nil
+}
+
+type countRecordingConn struct {
+	driver.Conn
+	ctx   context.Context
+	query string
+	args  []any
+	row   recordingCountRow
+}
+
+func (c *countRecordingConn) QueryRow(ctx context.Context, query string, args ...any) driver.Row {
+	c.ctx, c.query, c.args = ctx, query, args
+	return c.row
+}
+
+func TestAnalyticsRepositoryPreservesCancellationAndProjectScope(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	countConn := &countRecordingConn{row: recordingCountRow{err: context.Canceled}}
+	repo := NewAnalyticsRepository(&database.Database{CH: countConn})
+	count, err := repo.GetTotalEvents(ctx, 19)
+	if count != 0 || !errors.Is(err, context.Canceled) || countConn.ctx != ctx {
+		t.Fatalf("got %d, %v, context %v", count, err, countConn.ctx)
+	}
+	if !strings.Contains(countConn.query, "WHERE project_id = ?") || !reflect.DeepEqual(countConn.args, []any{19}) {
+		t.Fatalf("count query must be project-scoped: %q %v", countConn.query, countConn.args)
+	}
+
+	pageConn := &queryRecordingConn{queryErr: context.Canceled}
+	repo = NewAnalyticsRepository(&database.Database{CH: pageConn})
+	pages, err := repo.GetTopPages(ctx, 19)
+	if pages != nil || !errors.Is(err, context.Canceled) || pageConn.ctx != ctx {
+		t.Fatalf("got %v, %v, context %v", pages, err, pageConn.ctx)
+	}
+	if !strings.Contains(pageConn.query, "WHERE project_id = ?") || !reflect.DeepEqual(pageConn.args, []any{19}) {
+		t.Fatalf("page query must be project-scoped: %q %v", pageConn.query, pageConn.args)
 	}
 }
